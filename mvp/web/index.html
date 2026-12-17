@@ -1,0 +1,16 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Пешком · Москва</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script>
+<header><strong>↗ Пешком</strong><nav><button id="home">Прогулка</button><button id="mine">Мои планы</button><button id="account">Войти</button></nav></header>
+<main><aside><small>МОСКВА &nbsp; / &nbsp; ОДИН ДЕНЬ</small><h1>Время гулять</h1>
+<form id="trip"><label>Дата<input required type="date" id="day"></label>
+<div><label>Старт<select id="start"></select></label><label>Финиш<select id="finish"></select></label></div>
+<div><label>Выход<input type="time" required value="10:00" id="begin"></label><label>Вернуться до<input type="time" required value="16:00" id="end"></label></div>
+<div><label>Билеты, ₽<input type="number" min="0" max="1000000" required value="1200" id="budget"></label><label>До скольких мест<input type="number" required min="3" max="8" value="5" id="limit"></label></div>
+<fieldset><legend>Что интересно?</legend><div id="chips"></div></fieldset><div id="excluded"></div>
+<button class="primary">Построить маршрут →</button></form>
+<p>Учебная версия. Цены, часы работы и переходы условные. Расписание одинаково для всех дат.</p></aside>
+<section><div id="notice" role="status"></div><article id="view"></article></section></main>
+<dialog id="modal"><button id="close" aria-label="Закрыть">×</button><h2>Личный кабинет</h2>
+<form id="auth"><label>Логин<input required id="username" autocomplete="username" pattern="[a-zA-Z0-9_.\-]{3,32}" placeholder="От 3 латинских букв или цифр"></label>
+<label>Пароль<input required type="password" id="password" minlength="8" maxlength="128" autocomplete="current-password" placeholder="Минимум 8 символов"></label><p id="error" role="alert"></p>
+<button class="primary" value="login">Войти</button><button value="register">Зарегистрироваться</button></form></dialog></html>
