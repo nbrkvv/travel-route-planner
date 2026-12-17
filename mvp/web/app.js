@@ -61,14 +61,10 @@ $('trip').onsubmit=async e=>{
   }
   show(current);$('view').scrollIntoView({block:'nearest'})
 }
-function scheme(p){
-  const coords=[data.anchors[p.query.start],...p.stops.map(x=>[x.lat,x.lon]),data.anchors[p.query.finish]]
-  const points=coords.map(([a,b])=>[Math.round(300+(b-37.62)*7700),Math.round(165-(a-55.75)*6400)])
-  return '<svg viewBox="0 0 600 300" role="img" aria-label="Схема переходов"><polyline fill="none" stroke="#146452" stroke-width="4" stroke-dasharray="7 5" points="'+points.join(' ')+'"/>'+points.map(([x,y],i)=>'<circle cx="'+x+'" cy="'+y+'" r="14" fill="#134438"/><text x="'+x+'" y="'+(y+5)+'" text-anchor="middle" fill="white">'+(i===0?'С':i===points.length-1?'Ф':i)+'</text>').join('')+'</svg>'
-}
 function show(item){
   const p=item.plan,q=p.query;msg('')
-  $('view').innerHTML='<small>'+q.day+' · '+p.stops.length+' МЕСТ</small><h2>'+clock(q.begin)+' — '+clock(p.finish)+' &nbsp; '+p.total+' ₽</h2>'+scheme(p)+'<p>Схема без привязки к улицам · '+q.start+' → '+q.finish+'</p><div id="steps"></div>'
+  $('view').innerHTML='<small>'+q.day+' · '+p.stops.length+' МЕСТ</small><h2>'+clock(q.begin)+' — '+clock(p.finish)+' &nbsp; '+p.total+' ₽</h2><walk-map id="walkMap"></walk-map><div id="steps"></div>'
+  $('walkMap').show(item,data.anchors)
   for(const [i,s] of p.stops.entries()){
     const c=document.createElement('div');c.className='card'
     c.innerHTML='<small>'+clock(s.visit)+' — '+clock(s.leave)+' · '+s.price+' ₽</small><h3>'+(i+1)+'. '+s.name+'</h3><p>Приход '+clock(s.arrival)+' · '+s.reason+'</p>'

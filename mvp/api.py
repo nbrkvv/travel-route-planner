@@ -9,7 +9,8 @@ from pathlib import Path
 from contextlib import asynccontextmanager
 from asyncio import to_thread
 import jwt
-from fastapi import FastAPI, HTTPException, Depends
+from dotenv import dotenv_values
+from fastapi import FastAPI, HTTPException, Depends, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.exceptions import RequestValidationError
@@ -18,6 +19,7 @@ from pydantic import BaseModel, Field, ConfigDict
 from .store import setup, db, places
 from .catalog import ANCHORS, GROUPS
 from .engine import build, NoFeasibleRoute
+from .walking import walking_route
 
 KEY = os.getenv('WALK_KEY') or secrets.token_hex(32)
 PREFIX = '/api/v1'
@@ -30,6 +32,20 @@ async def lifespan(app):
 
 
 app = FastAPI(title='Прогулка', lifespan=lifespan)
+
+
+def map_key(name):
+    key = os.getenv(name)
+    if key is None:
+        env_file = Path(__file__).resolve().parents[1] / '.env'
+        key = dotenv_values(env_file, interpolate=False).get(name)
+    return (key or '').strip()
+
+
+@app.get(PREFIX+'/map-config')
+def map_config():
+    # Only the public browser key is sent to the map.
+    return JSONResponse({'apiKey': map_key('YANDEX_MAPS_API_KEY')}, headers={'Cache-Control': 'no-store'})
 
 
 @app.exception_handler(RequestValidationError)
@@ -164,12 +180,27 @@ class Save(Ticket):
     plan: dict
 
 
-@app.post(PREFIX+'/saved-routes')
-def save(data: Save, owner=Depends(user)):
+def verified_plan(data: Save):
     key = read(data.ticket,'plan')['hash']
     body = canonical(data.plan)
     if not hmac.compare_digest(key, hashlib.sha256(body.encode()).hexdigest()):
         raise HTTPException(422,'Изменённый маршрут нужно пересчитать')
+    return key, body
+
+
+@app.post(PREFIX+'/walking-route')
+async def walking(data: Save, request: Request):
+    # Only request directions for a plan actually issued by the planner.
+    verified_plan(data)
+    key = map_key('YANDEX_ROUTING_API_KEY')
+    if not key:
+        raise HTTPException(503, 'Для построения пути по улицам нужен ключ маршрутизации.')
+    return await walking_route(data.plan, key, str(request.base_url))
+
+
+@app.post(PREFIX+'/saved-routes')
+def save(data: Save, owner=Depends(user)):
+    key, body = verified_plan(data)
     with db() as run:
         run('INSERT INTO saved(owner,id,body) VALUES (?,?,?) ON CONFLICT DO NOTHING', owner,key,body)
     return {'id':key}
@@ -178,7 +209,7 @@ def save(data: Save, owner=Depends(user)):
 @app.get(PREFIX+'/saved-routes')
 def saved(owner=Depends(user)):
     with db() as run:
-        return [dict(id=k,plan=json.loads(b),rating=v) for k,b,v in
+        return [dict(id=k,plan=json.loads(b),rating=v,ticket=issue('plan', {'hash': k})) for k,b,v in
                 run('SELECT id,body,rating FROM saved WHERE owner=? ORDER BY id',owner)]
 
 
