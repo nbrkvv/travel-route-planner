@@ -1,0 +1,20 @@
+name: Walk MVP
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r mvp/requirements.txt
+      - run: python -m unittest discover -s src -v
+      - run: python -m unittest mvp.test_ranking mvp.test_mvp -v
+      - run: node --check mvp/web/app.js
+      - run: docker compose config -q
+        env:
+          WALK_DB_PASSWORD: test_only
+          WALK_KEY: test_only
