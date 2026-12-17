@@ -14,6 +14,7 @@ jobs:
       - run: python -m unittest discover -s src -v
       - run: python -m unittest mvp.test_ranking mvp.test_mvp -v
       - run: node --check mvp/web/app.js
+      - run: node --check mvp/web/walk-map.js
       - run: docker compose config -q
         env:
           WALK_DB_PASSWORD: test_only

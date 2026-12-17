@@ -21,6 +21,8 @@ services:
     environment:
       WALK_DATABASE_URL: postgresql://postgres:${WALK_DB_PASSWORD}@db:5432/walk
       WALK_KEY: ${WALK_KEY:?set WALK_KEY}
+      YANDEX_MAPS_API_KEY: ${YANDEX_MAPS_API_KEY:-}
+      YANDEX_ROUTING_API_KEY: ${YANDEX_ROUTING_API_KEY:-}
     ports:
       - "127.0.0.1:8000:8000"
 volumes:

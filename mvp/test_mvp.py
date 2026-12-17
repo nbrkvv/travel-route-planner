@@ -1,8 +1,10 @@
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from concurrent.futures import ThreadPoolExecutor
 from time import perf_counter
+import httpx
 from fastapi.testclient import TestClient
 from . import store, api
 from .catalog import GROUPS, seed
@@ -25,6 +27,53 @@ class TestWalk(unittest.TestCase):
 
     def post(self,path='routes',data=Q,h=None):
         return self.c.post(P+path,json=data,headers=h)
+
+    def test_map_config(self):
+        for key in ('demo-browser-key', ''):
+            with self.subTest(configured=bool(key)), patch.dict(
+                os.environ, YANDEX_MAPS_API_KEY=key, YANDEX_ROUTING_API_KEY='server-only',
+                WALK_KEY='private-test-value'
+            ):
+                response = self.c.get(P+'map-config')
+                self.assertEqual(response.json(), {'apiKey': key})
+                self.assertEqual(response.headers['cache-control'], 'no-store')
+        self.assertEqual(self.c.get('/.env').status_code, 404)
+        self.assertEqual(self.c.get('/walk-map.js').status_code, 200)
+
+    @patch.dict(os.environ, YANDEX_ROUTING_API_KEY='server-only')
+    @patch('mvp.walking.httpx.AsyncClient.get')
+    def test_walking_path(self, get):
+        item = self.post().json()
+        stops = item['plan']['stops']
+        points = [list(api.ANCHORS[Q['start']]), *[[s['lat'],s['lon']] for s in stops],
+                  list(api.ANCHORS[Q['finish']])]
+        legs = [dict(status='OK', steps=[dict(duration=60, length=90, polyline=dict(points=[a,b]))])
+                for a,b in zip(points, points[1:])]
+        get.return_value = httpx.Response(200, json={'route': {'legs': legs}},
+                                          request=httpx.Request('GET', 'https://example.org'))
+        response = self.post('walking-route', item)
+        self.assertEqual(response.json(), dict(points=points, seconds=60*len(legs), meters=90*len(legs)))
+        params = get.call_args.kwargs['params']
+        self.assertEqual(params['mode'], 'walking')
+        self.assertEqual(params['apikey'], 'server-only')
+        self.assertEqual(params['waypoints'], '|'.join(f'{a},{b}' for a,b in points))
+        stops[0]['lat'] += 0.1
+        self.assertEqual(self.post('walking-route', item).status_code, 422)
+        get.assert_awaited_once()
+
+    @patch.dict(os.environ, YANDEX_ROUTING_API_KEY='server-only')
+    @patch('mvp.walking.httpx.AsyncClient.get')
+    def test_walking_unavailable(self, get):
+        item = self.post().json()
+        for code, expected in [(200,502), (401,503), (429,503), (500,502)]:
+            get.return_value = httpx.Response(code, json={'route': {'legs': []}},
+                                              request=httpx.Request('GET', 'https://example.org?apikey=server-only'))
+            response = self.post('walking-route', item)
+            self.assertEqual(response.status_code, expected)
+            self.assertNotIn('server-only', response.text)
+        with patch.dict(os.environ, YANDEX_ROUTING_API_KEY=''):
+            self.assertEqual(self.post('walking-route',item).status_code,503)
+        self.assertEqual(get.await_count, 4)
 
     def test_control(self):
         for i in range(20):
@@ -53,7 +102,10 @@ class TestWalk(unittest.TestCase):
         self.assertEqual(self.c.get(P+path,headers=a).json(),[])
         for _ in range(2):
             key=self.post(path,result,a).json()['id']
-        self.assertEqual(len(self.c.get(P+path,headers=a).json()),1)
+        items = self.c.get(P+path,headers=a).json()
+        self.assertEqual(len(items),1)
+        with patch('mvp.api.walking_route',return_value={}), patch.dict(os.environ, YANDEX_ROUTING_API_KEY='test'):
+            self.assertEqual(self.post('walking-route',items[0]).status_code,200)
         self.assertEqual(self.c.get(P+path,headers=b).json(),[])
         url=P+path+'/'+key+'/rating'
         for h,status in [(a,200),(b,404)]:
